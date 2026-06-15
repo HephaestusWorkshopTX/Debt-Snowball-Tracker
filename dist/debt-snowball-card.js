@@ -4840,7 +4840,9 @@ function isCostDueThisMonth(cost, monthKey) {
     }
     if ((cost.intervalMonths || 1) <= 1) return true;
     const next = cost.nextDueMonth || key;
-    return monthKeyToIndex(next) <= monthKeyToIndex(key);
+    const targetIdx = monthKeyToIndex(key);
+    const nextIdx = monthKeyToIndex(next);
+    return targetIdx >= nextIdx && (targetIdx - nextIdx) % cost.intervalMonths === 0;
 }
 
 function isCostDueInMonth(cost, monthKey) {
@@ -4849,7 +4851,9 @@ function isCostDueInMonth(cost, monthKey) {
     }
     if ((cost.intervalMonths || 1) <= 1) return true;
     const next = cost.nextDueMonth || monthKey;
-    return monthKeyToIndex(next) <= monthKeyToIndex(monthKey);
+    const targetIdx = monthKeyToIndex(monthKey);
+    const nextIdx = monthKeyToIndex(next);
+    return targetIdx >= nextIdx && (targetIdx - nextIdx) % cost.intervalMonths === 0;
 }
 
 function intervalLabel(n) {
@@ -5537,50 +5541,6 @@ function autoCalcMinPayment() {
 
 
 // ─── 80-render-modals.js ─────────────────────────────────────────────────────────────────
-
-// ─── Checkpoints List Rendering ───────────────────────────────────────────────
-function renderCheckpointsList() {
-    const container = _root.getElementById('checkpoints-list');
-    if (!container) return;
-
-    if (checkpoints.length === 0) {
-        container.innerHTML = '';
-        return;
-    }
-
-    // Sort by day
-    const sorted = [...checkpoints].sort((a, b) => a.day - b.day);
-
-    const formatMoneyLocal = (n) => {
-        const currency = _root._currency || 'USD';
-        const locale = _root._locale || 'en-US';
-        return new Intl.NumberFormat(locale, {
-            style: 'currency',
-            currency: currency,
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        }).format(n);
-    };
-
-    const listHtml = sorted.map(cp => `
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; margin-bottom: 0.5rem; background: rgba(168,85,247,0.06); border-radius: 6px; border: 1px solid rgba(168,85,247,0.2);">
-            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                <span style="font-size: 0.75rem; color: var(--text-secondary); background: rgba(168,85,247,0.15); padding: 0.2rem 0.4rem; border-radius: 4px;">Day ${cp.day}</span>
-                <span style="font-weight: 500; color: var(--text-primary);">${formatMoneyLocal(cp.amount)}</span>
-            </div>
-            <button class="btn btn-icon delete-checkpoint-btn" data-id="${cp.id}" title="Remove checkpoint" style="padding: 0.25rem; font-size: 0.75rem; background: transparent; color: var(--danger-color); border: none; cursor: pointer;">
-                ✕
-            </button>
-        </div>
-    `).join('');
-
-    container.innerHTML = `
-        <div style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.5rem;">Mid-month checkpoints:</div>
-        ${listHtml}
-    `;
-}
-
-
 // ─── Debt Modal ──────────────────────────────────────────────────────────────
 function openDebtModal(debtId = null) {
     debtForm.reset();
@@ -5737,75 +5697,6 @@ function updateIncomeScheduleHint() {
 function closeIncomeModal() {
     incomeModal.classList.remove('active');
     setTimeout(() => { incomeModal.style.display = 'none'; }, 300);
-}
-
-// ─── Checkpoint Modal ────────────────────────────────────────────────────────
-function openCheckpointModal(cpId = null) {
-    checkpointForm.reset();
-    _root.getElementById('checkpoint-id').value = '';
-
-    if (cpId) {
-        _root.getElementById('checkpoint-modal-title').textContent = 'Edit Checkpoint';
-        const cp = checkpoints.find(c => c.id === cpId);
-        if (cp) {
-            _root.getElementById('checkpoint-id').value = cp.id;
-            _root.getElementById('checkpoint-day').value = cp.day;
-            _root.getElementById('checkpoint-amount').value = cp.amount.toFixed(2);
-        }
-    } else {
-        _root.getElementById('checkpoint-modal-title').textContent = 'Add Checkpoint';
-    }
-
-    checkpointModal.style.display = 'flex';
-    setTimeout(() => checkpointModal.classList.add('active'), 10);
-    setTimeout(() => _root.getElementById('checkpoint-amount').focus(), 50);
-}
-
-function closeCheckpointModal() {
-    checkpointModal.classList.remove('active');
-    setTimeout(() => { checkpointModal.style.display = 'none'; }, 300);
-}
-
-function saveCheckpoint() {
-    try {
-        const id      = _root.getElementById('checkpoint-id').value;
-        const day     = parseInt(_root.getElementById('checkpoint-day').value);
-        const amount  = parseFloat(_root.getElementById('checkpoint-amount').value);
-
-        if (!day || day < 1 || day > 31) throw new Error('Please select a valid day (1-31).');
-        if (!Number.isFinite(amount) || amount < 0) throw new Error('Please enter a valid amount.');
-
-        // Check for duplicate day (if adding new or changing day)
-        const existingSameDay = checkpoints.find(cp => cp.day === day && cp.id !== id);
-        if (existingSameDay) throw new Error(`A checkpoint for day ${day} already exists.`);
-
-        if (id) {
-            // Edit existing
-            const idx = checkpoints.findIndex(cp => cp.id === id);
-            if (idx !== -1) {
-                checkpoints[idx] = { id, day, amount };
-            }
-        } else {
-            // Add new
-            const newCp = {
-                id: 'cp_' + Date.now(),
-                day,
-                amount
-            };
-            checkpoints.push(newCp);
-        }
-
-        checkpoints.sort((a, b) => a.day - b.day);
-
-        saveData().then(() => {
-            renderCheckpointsList();
-            renderUI();
-            closeCheckpointModal();
-            showSavedToast(id ? 'Checkpoint updated ✓' : 'Checkpoint added ✓');
-        }).catch(err => console.error('Debt Snowball: save failed —', err));
-    } catch (err) {
-        showErrorToast(err.message || 'Failed to save checkpoint.');
-    }
 }
 
 // ─── CRUD: Debts ─────────────────────────────────────────────────────────────
@@ -6419,93 +6310,6 @@ function showErrorToast(message) {
     setTimeout(() => dismissToast(toast), 4000);
 }
 
-// ─── Export / Import ─────────────────────────────────────────────────────────
-function exportData() {
-    const dataStr = JSON.stringify({ debts, incomeEntries, recurringCosts, oneTimeCosts, checkpoints, strategy }, null, 2);
-    const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
-    const link    = document.createElement('a');
-    link.setAttribute('href', dataUri);
-    link.setAttribute('download', `debt-snowball-backup-${new Date().toISOString().split('T')[0]}.json`);
-    link.click();
-}
-
-function importData(e) {
-    const file    = e.target.files[0];
-    if (!file) return;
-    const hasData = debts.length > 0 || recurringCosts.length > 0 || incomeEntries.length > 0;
-
-    const doImport = () => {
-        const reader = new FileReader();
-        reader.onload = async ev => {
-            let data;
-            try {
-                data = JSON.parse(ev.target.result);
-            } catch {
-                showNotificationToast('Error: Invalid backup file — could not parse JSON.', 'error');
-                return;
-            }
-            try {
-                if (data.debts)          debts          = data.debts;
-                if (data.recurringCosts) recurringCosts = data.recurringCosts;
-                if (data.oneTimeCosts)   oneTimeCosts   = data.oneTimeCosts;
-                if (data.incomeEntries)  incomeEntries  = data.incomeEntries;
-                if (data.checkpoints)    checkpoints    = data.checkpoints;
-                if (data.strategy)       strategy       = data.strategy;
-                if (data.monthlyBudget !== undefined && !data.incomeEntries) {
-                    const now = new Date();
-                    incomeEntries = [{ id: Date.now().toString(), label: 'Monthly Budget (migrated)',
-                        date: `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`,
-                        amount: data.monthlyBudget }];
-                }
-                await saveData();
-                location.reload();
-            } catch (err) {
-                console.error('Debt Snowball: import save failed —', err);
-                showNotificationToast('Error: Data parsed but could not be saved to server.', 'error');
-            }
-        };
-        reader.readAsText(file);
-        e.target.value = '';
-    };
-
-    hasData ? showImportConfirmModal(doImport, () => { e.target.value = ''; }) : doImport();
-}
-
-function showImportConfirmModal(onConfirm, onCancel) {
-    const overlay = document.createElement('div');
-    overlay.className    = 'modal active';
-    overlay.style.zIndex = '200';
-    overlay.innerHTML = `
-        <div class="modal-content" style="max-width:400px;">
-            <div class="modal-header"><h3>⚠️ Replace Existing Data?</h3></div>
-            <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:1.5rem;line-height:1.6;">
-                Importing will <strong style="color:var(--text-primary);">replace all your current data</strong>. Export a backup first if needed.
-            </p>
-            <div style="display:flex;gap:0.75rem;justify-content:flex-end;flex-wrap:wrap;">
-                <button class="btn btn-secondary" id="import-cancel-btn">Cancel</button>
-                <button class="btn btn-secondary" id="import-export-first-btn">Export First, then Import</button>
-                <button class="btn btn-danger"    id="import-confirm-btn">Replace Anyway</button>
-            </div>
-        </div>`;
-    _root.appendChild(overlay);
-    overlay.querySelector('#import-cancel-btn').addEventListener('click',       () => { overlay.remove(); onCancel(); });
-    overlay.querySelector('#import-export-first-btn').addEventListener('click', () => { exportData(); overlay.remove(); onConfirm(); });
-    overlay.querySelector('#import-confirm-btn').addEventListener('click',      () => { overlay.remove(); onConfirm(); });
-    overlay.addEventListener('click', e => { if (e.target === overlay) { overlay.remove(); onCancel(); } });
-}
-
-function showNotificationToast(message, type = 'info') {
-    const existing = _root.getElementById('notif-toast');
-    if (existing) existing.remove();
-    const toast     = document.createElement('div');
-    toast.id        = 'notif-toast';
-    toast.className = `undo-toast undo-toast-${type}`;
-    toast.innerHTML = `<span class="undo-toast-msg">${message}</span>`;
-    _root.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.add('undo-toast-visible'));
-    setTimeout(() => dismissToast(toast), 4000);
-}
-
 // ─── HA Sensor Bridge ────────────────────────────────────────────────────────
 function updateHASensors(simResults, schedule) {
     if (!_root._hass) return; // Safety check: Ensure HA object exists
@@ -6590,6 +6394,214 @@ function renderUI() {
 
     // Only update HA sensors from current-month data; renderPaymentPlan returns null in archive view
     if (schedule !== null) updateHASensors(simResults, schedule);
+}
+
+
+// ─── 80a-checkpoints.js ─────────────────────────────────────────────────────────────────
+// ─── Checkpoints ─────────────────────────────────────────────────────────────
+// Focused module for checkpoint list rendering and CRUD modal.
+// Extracted from 80-render-modals.js to keep the modals module focused on
+// debt, cost, income, budget, and expense modals.
+
+function renderCheckpointsList() {
+    const container = _root.getElementById('checkpoints-list');
+    if (!container) return;
+
+    if (checkpoints.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+
+    // Sort by day
+    const sorted = [...checkpoints].sort((a, b) => a.day - b.day);
+
+    const formatMoneyLocal = (n) => {
+        const currency = _root._currency || 'USD';
+        const locale = _root._locale || 'en-US';
+        return new Intl.NumberFormat(locale, {
+            style: 'currency',
+            currency: currency,
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        }).format(n);
+    };
+
+    const listHtml = sorted.map(cp => `
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; margin-bottom: 0.5rem; background: rgba(168,85,247,0.06); border-radius: 6px; border: 1px solid rgba(168,85,247,0.2);">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <span style="font-size: 0.75rem; color: var(--text-secondary); background: rgba(168,85,247,0.15); padding: 0.2rem 0.4rem; border-radius: 4px;">Day ${cp.day}</span>
+                <span style="font-weight: 500; color: var(--text-primary);">${formatMoneyLocal(cp.amount)}</span>
+            </div>
+            <button class="btn btn-icon delete-checkpoint-btn" data-id="${cp.id}" title="Remove checkpoint" style="padding: 0.25rem; font-size: 0.75rem; background: transparent; color: var(--danger-color); border: none; cursor: pointer;">
+                ✕
+            </button>
+        </div>
+    `).join('');
+
+    container.innerHTML = `
+        <div style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.5rem;">Mid-month checkpoints:</div>
+        ${listHtml}
+    `;
+}
+
+function openCheckpointModal(cpId = null) {
+    checkpointForm.reset();
+    _root.getElementById('checkpoint-id').value = '';
+
+    if (cpId) {
+        _root.getElementById('checkpoint-modal-title').textContent = 'Edit Checkpoint';
+        const cp = checkpoints.find(c => c.id === cpId);
+        if (cp) {
+            _root.getElementById('checkpoint-id').value = cp.id;
+            _root.getElementById('checkpoint-day').value = cp.day;
+            _root.getElementById('checkpoint-amount').value = cp.amount.toFixed(2);
+        }
+    } else {
+        _root.getElementById('checkpoint-modal-title').textContent = 'Add Checkpoint';
+    }
+
+    checkpointModal.style.display = 'flex';
+    setTimeout(() => checkpointModal.classList.add('active'), 10);
+    setTimeout(() => _root.getElementById('checkpoint-amount').focus(), 50);
+}
+
+function closeCheckpointModal() {
+    checkpointModal.classList.remove('active');
+    setTimeout(() => { checkpointModal.style.display = 'none'; }, 300);
+}
+
+function saveCheckpoint() {
+    try {
+        const id      = _root.getElementById('checkpoint-id').value;
+        const day     = parseInt(_root.getElementById('checkpoint-day').value);
+        const amount  = parseFloat(_root.getElementById('checkpoint-amount').value);
+
+        if (!day || day < 1 || day > 31) throw new Error('Please select a valid day (1-31).');
+        if (!Number.isFinite(amount) || amount < 0) throw new Error('Please enter a valid amount.');
+
+        // Check for duplicate day (if adding new or changing day)
+        const existingSameDay = checkpoints.find(cp => cp.day === day && cp.id !== id);
+        if (existingSameDay) throw new Error(`A checkpoint for day ${day} already exists.`);
+
+        if (id) {
+            // Edit existing
+            const idx = checkpoints.findIndex(cp => cp.id === id);
+            if (idx !== -1) {
+                checkpoints[idx] = { id, day, amount };
+            }
+        } else {
+            // Add new
+            const newCp = {
+                id: 'cp_' + Date.now(),
+                day,
+                amount
+            };
+            checkpoints.push(newCp);
+        }
+
+        checkpoints.sort((a, b) => a.day - b.day);
+
+        saveData().then(() => {
+            renderCheckpointsList();
+            renderUI();
+            closeCheckpointModal();
+            showSavedToast(id ? 'Checkpoint updated ✓' : 'Checkpoint added ✓');
+        }).catch(err => console.error('Debt Snowball: save failed —', err));
+    } catch (err) {
+        showErrorToast(err.message || 'Failed to save checkpoint.');
+    }
+}
+
+
+// ─── 80b-export-import.js ─────────────────────────────────────────────────────────────────
+// ─── Export / Import ─────────────────────────────────────────────────────────
+// Focused module for data backup/restore and notification toasts.
+// Extracted from 80-render-modals.js.
+
+function exportData() {
+    const dataStr = JSON.stringify({ debts, incomeEntries, recurringCosts, oneTimeCosts, checkpoints, strategy }, null, 2);
+    const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
+    const link    = document.createElement('a');
+    link.setAttribute('href', dataUri);
+    link.setAttribute('download', `debt-snowball-backup-${new Date().toISOString().split('T')[0]}.json`);
+    link.click();
+}
+
+function importData(e) {
+    const file    = e.target.files[0];
+    if (!file) return;
+    const hasData = debts.length > 0 || recurringCosts.length > 0 || incomeEntries.length > 0;
+
+    const doImport = () => {
+        const reader = new FileReader();
+        reader.onload = async ev => {
+            let data;
+            try {
+                data = JSON.parse(ev.target.result);
+            } catch {
+                showNotificationToast('Error: Invalid backup file — could not parse JSON.', 'error');
+                return;
+            }
+            try {
+                if (data.debts)          debts          = data.debts;
+                if (data.recurringCosts) recurringCosts = data.recurringCosts;
+                if (data.oneTimeCosts)   oneTimeCosts   = data.oneTimeCosts;
+                if (data.incomeEntries)  incomeEntries  = data.incomeEntries;
+                if (data.checkpoints)    checkpoints    = data.checkpoints;
+                if (data.strategy)       strategy       = data.strategy;
+                if (data.monthlyBudget !== undefined && !data.incomeEntries) {
+                    const now = new Date();
+                    incomeEntries = [{ id: Date.now().toString(), label: 'Monthly Budget (migrated)',
+                        date: `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`,
+                        amount: data.monthlyBudget }];
+                }
+                await saveData();
+                location.reload();
+            } catch (err) {
+                console.error('Debt Snowball: import save failed —', err);
+                showNotificationToast('Error: Data parsed but could not be saved to server.', 'error');
+            }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+    };
+
+    hasData ? showImportConfirmModal(doImport, () => { e.target.value = ''; }) : doImport();
+}
+
+function showImportConfirmModal(onConfirm, onCancel) {
+    const overlay = document.createElement('div');
+    overlay.className    = 'modal active';
+    overlay.style.zIndex = '200';
+    overlay.innerHTML = `
+        <div class="modal-content" style="max-width:400px;">
+            <div class="modal-header"><h3>⚠️ Replace Existing Data?</h3></div>
+            <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:1.5rem;line-height:1.6;">
+                Importing will <strong style="color:var(--text-primary);">replace all your current data</strong>. Export a backup first if needed.
+            </p>
+            <div style="display:flex;gap:0.75rem;justify-content:flex-end;flex-wrap:wrap;">
+                <button class="btn btn-secondary" id="import-cancel-btn">Cancel</button>
+                <button class="btn btn-secondary" id="import-export-first-btn">Export First, then Import</button>
+                <button class="btn btn-danger"    id="import-confirm-btn">Replace Anyway</button>
+            </div>
+        </div>`;
+    _root.appendChild(overlay);
+    overlay.querySelector('#import-cancel-btn').addEventListener('click',       () => { overlay.remove(); onCancel(); });
+    overlay.querySelector('#import-export-first-btn').addEventListener('click', () => { exportData(); overlay.remove(); onConfirm(); });
+    overlay.querySelector('#import-confirm-btn').addEventListener('click',      () => { overlay.remove(); onConfirm(); });
+    overlay.addEventListener('click', e => { if (e.target === overlay) { overlay.remove(); onCancel(); } });
+}
+
+function showNotificationToast(message, type = 'info') {
+    const existing = _root.getElementById('notif-toast');
+    if (existing) existing.remove();
+    const toast     = document.createElement('div');
+    toast.id        = 'notif-toast';
+    toast.className = `undo-toast undo-toast-${type}`;
+    toast.innerHTML = `<span class="undo-toast-msg">${message}</span>`;
+    _root.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('undo-toast-visible'));
+    setTimeout(() => dismissToast(toast), 4000);
 }
 
 
@@ -7148,7 +7160,7 @@ function runSimulation(strat) {
 
     const maxLen = Math.max(...Object.values(perDebtMonthly).map(a => a.length));
     const monthlyTotals = Array.from({ length: maxLen }, (_,i) =>
-        Object.values(perDebtMonthly).reduce((sum, arr) => sum + (arr[i ?? 0]), 0)
+        Object.values(perDebtMonthly).reduce((sum, arr) => sum + (arr[i] ?? 0), 0)
     );
 
     return {
@@ -7352,117 +7364,6 @@ function renderVisualization(simResults) {
     renderTimelineChart(simResults.payoffLog, simResults.monthsElapsed);
     renderPaydownChart(simResults.monthlyTotals, simResults.perDebtMonthly);
 }
-// ─── Per-Debt Paydown Chart ──────────────────────────────────────────────────
-const DEBT_COLORS = [
-    { border: 'rgba(59,130,246,1)',  bg: 'rgba(59,130,246,0.08)'  },
-    { border: 'rgba(16,185,129,1)',  bg: 'rgba(16,185,129,0.08)'  },
-    { border: 'rgba(245,158,11,1)',  bg: 'rgba(245,158,11,0.08)'  },
-    { border: 'rgba(239,68,68,1)',   bg: 'rgba(239,68,68,0.08)'   },
-    { border: 'rgba(168,85,247,1)',  bg: 'rgba(168,85,247,0.08)'  },
-    { border: 'rgba(236,72,153,1)',  bg: 'rgba(236,72,153,0.08)'  },
-    { border: 'rgba(20,184,166,1)',  bg: 'rgba(20,184,166,0.08)'  },
-    { border: 'rgba(249,115,22,1)',  bg: 'rgba(249,115,22,0.08)'  },
-];
-
-function renderPaydownChart(monthlyTotals, perDebtMonthly) {
-    const canvas = _root.getElementById('paydown-chart');
-    if (!canvas) return;
-
-    if (paydownChart) { try { paydownChart.destroy(); } catch(e) {} paydownChart = null; }
-
-    const maxLen = monthlyTotals.length;
-    if (maxLen === 0) { canvas.style.height = '0'; return; }
-    canvas.style.height = '300px';
-
-    const labels = monthlyTotals.map((_,i) => {
-        const d = new Date();
-        d.setMonth(d.getMonth() + i + 1);
-        return d.toLocaleDateString(undefined, { month:'short', year:'numeric' });
-    });
-
-    const datasets = [];
-    const orderedDebts = getStrategyOrder(debts, strategy);
-
-    orderedDebts.forEach((debt, idx) => {
-        const color  = DEBT_COLORS[idx % DEBT_COLORS.length];
-        const series = perDebtMonthly[debt.id] || [];
-        const data   = Array.from({ length: maxLen }, (_,i) => Number((series[i ?? 0]).toFixed(2)));
-        datasets.push({
-            label:           debt.name,
-            data,
-            borderColor:     color.border,
-            backgroundColor: color.bg,
-            fill:            true,
-            tension:         0.3,
-            pointRadius:     0,
-            borderWidth:     2,
-        });
-    });
-
-    // Dashed total line
-    datasets.push({
-        label:           'Total Remaining',
-        data:            monthlyTotals.map(v => Number(v.toFixed(2))),
-        borderColor:     'rgba(248,250,252,0.4)',
-        backgroundColor: 'transparent',
-        fill:            false,
-        tension:         0.3,
-        pointRadius:     0,
-        borderWidth:     1.5,
-        borderDash:      [5,4],
-    });
-
-    paydownChart = new Chart(canvas.getContext('2d'), {
-        type: 'line',
-        data: { labels, datasets },
-        options: {
-            responsive:          true,
-            maintainAspectRatio: false,
-            interaction:         { mode: 'index', intersect: false },
-            plugins: {
-                legend: { display: true, position: 'bottom',
-                    labels: { color: '#94a3b8', font: { size: 11 }, boxWidth: 12, padding: 16 }
-                },
-                tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${formatMoney(ctx.raw)}` } }
-            },
-            scales: {
-                x: { display: true, ticks: { color: '#64748b', maxTicksLimit: 10 }, grid: { color: 'rgba(51,65,85,0.4)' } },
-                y: { display: true, ticks: { color: '#64748b', callback: v => '$'+Number(v).toLocaleString() }, grid: { color: 'rgba(51,65,85,0.4)' } }
-            }
-        }
-    });
-}
-
-// ─── Timeline Chart ──────────────────────────────────────────────────────────
-function renderTimelineChart(payoffLog, totalMonths) {
-    const timelineChart = _root.getElementById('timeline-chart');
-    timelineChart.innerHTML = '';
-    const today = new Date();
-    payoffLog.sort((a,b) => a.payoffMonth - b.payoffMonth);
-
-    payoffLog.forEach((log, idx) => {
-        const d          = new Date(today.getFullYear(), today.getMonth() + log.payoffMonth, 1);
-        const dateString = d.toLocaleDateString(undefined, { month:'short', year:'numeric' });
-        const pct        = Math.min(100, Math.max(0, (log.payoffMonth / totalMonths) * 100));
-        const color      = DEBT_COLORS[idx % DEBT_COLORS.length];
-
-        const item = document.createElement('div');
-        item.className    = 'timeline-item';
-        item.style.animation = `fadeIn 0.5s ease backwards ${idx * 0.1}s`;
-        item.innerHTML = `
-            <div class="timeline-header">
-                <span class="timeline-name">${escHtml(log.name)}</span>
-                <span class="timeline-date">Paid off ${dateString} · ${log.payoffMonth} mo</span>
-            </div>
-            <div class="timeline-interest">Interest paid: ${formatMoney(log.interestPaid)}</div>
-            <div class="progress-track">
-                <div class="progress-fill" style="width:0%;background:${color.border};transition:width 1s cubic-bezier(0.4,0,0.2,1) ${0.2+idx*0.1}s;"></div>
-            </div>`;
-        timelineChart.appendChild(item);
-        setTimeout(() => { const f = item.querySelector('.progress-fill'); if(f) f.style.width=`${pct}%`; }, 50);
-    });
-}
-
 // ─── Payment Plan ─────────────────────────────────────────────────────────────
 function renderPaymentPlan() {
     const section = _root.getElementById('payment-plan-section');
@@ -7988,6 +7889,122 @@ function renderPaymentPlan() {
         nextMonthEl.style.color = cashPool < 0 ? 'var(--danger-color)' : 'var(--text-primary)';
     }
     return isArchiveView ? null : schedule;
+}
+
+
+// ─── 82a-render-charts.js ─────────────────────────────────────────────────────────────────
+// ─── Chart Rendering ─────────────────────────────────────────────────────────
+// Focused module for Chart.js visualization: paydown chart and timeline.
+// Extracted from 82-render-payment.js to keep the payment module focused
+// on plan logic and visualization orchestration.
+
+const DEBT_COLORS = [
+    { border: 'rgba(59,130,246,1)',  bg: 'rgba(59,130,246,0.08)'  },
+    { border: 'rgba(16,185,129,1)',  bg: 'rgba(16,185,129,0.08)'  },
+    { border: 'rgba(245,158,11,1)',  bg: 'rgba(245,158,11,0.08)'  },
+    { border: 'rgba(239,68,68,1)',   bg: 'rgba(239,68,68,0.08)'   },
+    { border: 'rgba(168,85,247,1)',  bg: 'rgba(168,85,247,0.08)'  },
+    { border: 'rgba(236,72,153,1)',  bg: 'rgba(236,72,153,0.08)'  },
+    { border: 'rgba(20,184,166,1)',  bg: 'rgba(20,184,166,0.08)'  },
+    { border: 'rgba(249,115,22,1)',  bg: 'rgba(249,115,22,0.08)'  },
+];
+
+function renderPaydownChart(monthlyTotals, perDebtMonthly) {
+    const canvas = _root.getElementById('paydown-chart');
+    if (!canvas) return;
+
+    if (paydownChart) { try { paydownChart.destroy(); } catch(e) {} paydownChart = null; }
+
+    const maxLen = monthlyTotals.length;
+    if (maxLen === 0) { canvas.style.height = '0'; return; }
+    canvas.style.height = '300px';
+
+    const labels = monthlyTotals.map((_,i) => {
+        const d = new Date();
+        d.setMonth(d.getMonth() + i + 1);
+        return d.toLocaleDateString(undefined, { month:'short', year:'numeric' });
+    });
+
+    const datasets = [];
+    const orderedDebts = getStrategyOrder(debts, strategy);
+
+    orderedDebts.forEach((debt, idx) => {
+        const color  = DEBT_COLORS[idx % DEBT_COLORS.length];
+        const series = perDebtMonthly[debt.id] || [];
+        const data   = Array.from({ length: maxLen }, (_,i) => Number((series[i] ?? 0).toFixed(2)));
+        datasets.push({
+            label:           debt.name,
+            data,
+            borderColor:     color.border,
+            backgroundColor: color.bg,
+            fill:            true,
+            tension:         0.3,
+            pointRadius:     0,
+            borderWidth:     2,
+        });
+    });
+
+    // Dashed total line
+    datasets.push({
+        label:           'Total Remaining',
+        data:            monthlyTotals.map(v => Number(v.toFixed(2))),
+        borderColor:     'rgba(248,250,252,0.4)',
+        backgroundColor: 'transparent',
+        fill:            false,
+        tension:         0.3,
+        pointRadius:     0,
+        borderWidth:     1.5,
+        borderDash:      [5,4],
+    });
+
+    paydownChart = new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+            responsive:          true,
+            maintainAspectRatio: false,
+            interaction:         { mode: 'index', intersect: false },
+            plugins: {
+                legend: { display: true, position: 'bottom',
+                    labels: { color: '#94a3b8', font: { size: 11 }, boxWidth: 12, padding: 16 }
+                },
+                tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${formatMoney(ctx.raw)}` } }
+            },
+            scales: {
+                x: { display: true, ticks: { color: '#64748b', maxTicksLimit: 10 }, grid: { color: 'rgba(51,65,85,0.4)' } },
+                y: { display: true, ticks: { color: '#64748b', callback: v => '$'+Number(v).toLocaleString() }, grid: { color: 'rgba(51,65,85,0.4)' } }
+            }
+        }
+    });
+}
+
+function renderTimelineChart(payoffLog, totalMonths) {
+    const timelineChart = _root.getElementById('timeline-chart');
+    timelineChart.innerHTML = '';
+    const today = new Date();
+    payoffLog.sort((a,b) => a.payoffMonth - b.payoffMonth);
+
+    payoffLog.forEach((log, idx) => {
+        const d          = new Date(today.getFullYear(), today.getMonth() + log.payoffMonth, 1);
+        const dateString = d.toLocaleDateString(undefined, { month:'short', year:'numeric' });
+        const pct        = Math.min(100, Math.max(0, (log.payoffMonth / totalMonths) * 100));
+        const color      = DEBT_COLORS[idx % DEBT_COLORS.length];
+
+        const item = document.createElement('div');
+        item.className    = 'timeline-item';
+        item.style.animation = `fadeIn 0.5s ease backwards ${idx * 0.1}s`;
+        item.innerHTML = `
+            <div class="timeline-header">
+                <span class="timeline-name">${escHtml(log.name)}</span>
+                <span class="timeline-date">Paid off ${dateString} · ${log.payoffMonth} mo</span>
+            </div>
+            <div class="timeline-interest">Interest paid: ${formatMoney(log.interestPaid)}</div>
+            <div class="progress-track">
+                <div class="progress-fill" style="width:0%;background:${color.border};transition:width 1s cubic-bezier(0.4,0,0.2,1) ${0.2+idx*0.1}s;"></div>
+            </div>`;
+        timelineChart.appendChild(item);
+        setTimeout(() => { const f = item.querySelector('.progress-fill'); if(f) f.style.width=`${pct}%`; }, 50);
+    });
 }
 
 
