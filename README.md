@@ -289,3 +289,7 @@ The tracker pushes sensors via `callApi`. Ensure your user has API access and ch
 ## License
 
 MIT — use freely for your personal self-hosted setup.
+
+---
+
+Licensed under the [MIT License](LICENSE). © 2026 Hephaestus Workshop.
