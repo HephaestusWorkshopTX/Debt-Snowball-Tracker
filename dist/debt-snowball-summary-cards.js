@@ -556,21 +556,21 @@ window.customCards.push(
     name: "Debt Snowball - Monthly Summary",
     description: "Current month income, expenses, and cash flow summary",
     preview: false,
-    documentationURL: "https://github.com/raffenit/debt-snowball-tracker"
+    documentationURL: "https://github.com/HephaestusWorkshopTX/debt-snowball-tracker"
   },
   {
     type: "debt-snowball-progress-card",
     name: "Debt Snowball - Payoff Progress",
     description: "Overall debt payoff progress with visual progress bar",
     preview: false,
-    documentationURL: "https://github.com/raffenit/debt-snowball-tracker"
+    documentationURL: "https://github.com/HephaestusWorkshopTX/debt-snowball-tracker"
   },
   {
     type: "debt-snowball-yearly-card",
     name: "Debt Snowball - Yearly Summary",
     description: "Year-to-date debt reduction and interest summary",
     preview: false,
-    documentationURL: "https://github.com/raffenit/debt-snowball-tracker"
+    documentationURL: "https://github.com/HephaestusWorkshopTX/debt-snowball-tracker"
   }
 );
 
