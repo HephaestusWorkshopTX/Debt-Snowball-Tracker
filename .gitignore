@@ -25,3 +25,7 @@ res/*.pdf
 # Mutation testing artifacts
 .stryker-tmp/
 reports/
+.env
+.pii-blocklist
+*.db
+certs/

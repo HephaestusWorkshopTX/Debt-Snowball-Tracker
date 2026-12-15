@@ -42,7 +42,7 @@ git push origin main
 ### Step 2: Run the release script
 
 ```bash
-cd /home/user/Documents/Projects/debt-snowball-tracker
+cd <local-clone>/debt-snowball-tracker
 npm run release
 ```
 
@@ -139,7 +139,7 @@ Then use the local test page:
 
 ```bash
 # Terminal 1
-cd /home/user/Documents/Projects/debt-snowball-tracker
+cd <local-clone>/debt-snowball-tracker
 python3 -m http.server 8765
 
 # Open http://localhost:8765/test.html in browser
