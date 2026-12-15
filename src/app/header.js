@@ -2,7 +2,7 @@
  * Debt Snowball Tracker — Home Assistant Lovelace Card
  * 
  * Installation via HACS (recommended):
- *   1. Add custom repository: https://github.com/raffenit/debt-snowball-tracker
+ *   1. Add custom repository: https://github.com/HephaestusWorkshopTX/debt-snowball-tracker
  *   2. Install "Debt Snowball Tracker" in HACS → Frontend
  *   3. Add card to your dashboard: Edit Dashboard → Add Card → Debt Snowball Tracker
  *   4. For best experience: Set view type to "Panel" in the view settings
